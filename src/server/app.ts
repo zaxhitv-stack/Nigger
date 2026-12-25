@@ -571,6 +571,38 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '512kb' }));
 
+app.use((req, _res, next) => {
+  if (typeof req.url === 'string') {
+    const qIdx = req.url.indexOf('?');
+    const pathname = qIdx === -1 ? req.url : req.url.slice(0, qIdx);
+    const search = qIdx === -1 ? '' : req.url.slice(qIdx + 1);
+    if (pathname === '/api/index.js' || pathname === '/api/index') {
+      const params = new URLSearchParams(search);
+      const apiPath = params.get('__api_path');
+      if (apiPath) {
+        params.delete('__api_path');
+        const cleanPath = apiPath.replace(/^\/+/, '').replace(/[\r\n]/g, '');
+        if (!cleanPath.includes('..')) {
+          const rest = params.toString();
+          req.url = rest ? `/api/${cleanPath}?${rest}` : `/api/${cleanPath}`;
+        }
+      } else {
+        const rawOrig =
+          req.headers['x-forwarded-uri'] || req.headers['x-original-url'];
+        if (
+          typeof rawOrig === 'string' &&
+          rawOrig.startsWith('/api/') &&
+          !rawOrig.includes('..') &&
+          !/[\r\n]/.test(rawOrig)
+        ) {
+          req.url = rawOrig;
+        }
+      }
+    }
+  }
+  next();
+});
+
 // Mount router under both `/api` and root `/` so it handles both
 // standard path requests and stripped serverless path requests
 app.use('/api', apiRouter);
