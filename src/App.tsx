@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
 import type { AuthUser } from './lib/api';
-import { auth, loadFirebaseProfile } from './lib/firebase';
+import { subscribeToSession } from './lib/apiClient';
 import { resolveRoutePath, type RoutePath } from './lib/validation';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrandHeader } from './components/BrandHeader';
@@ -52,40 +51,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (!active) return;
-
-      if (fbUser) {
-        try {
-          const profile = await loadFirebaseProfile(fbUser.uid);
-          if (!active) return;
-          if (profile) {
-            setUser({
-              id: profile.uid,
-              username: profile.username,
-              email: profile.email,
-              createdAt: profile.createdAt,
-              authSource: 'firebase',
-              session: { rememberMe: true, expiresAt: '' },
-            });
-            setCheckingSession(false);
-            const current = resolveRoutePath(window.location.pathname);
-            if (current === '/auth/login' || current === '/auth/register') {
-              navigate('/dashboard');
-            }
-            return;
-          }
-        } catch {
-          // Profile documents may still be finishing atomic creation during sign-up
-          setCheckingSession(false);
-          return;
+    const unsubscribe = subscribeToSession((sessionUser) => {
+      if (sessionUser) {
+        setUser({
+          id: sessionUser.uid,
+          username: sessionUser.username,
+          email: sessionUser.email,
+          isAdmin: sessionUser.isAdmin,
+          createdAt: sessionUser.createdAt,
+          authSource: 'supabase',
+          session: sessionUser.session,
+        });
+        setCheckingSession(false);
+        const current = resolveRoutePath(window.location.pathname);
+        if (current === '/auth/login' || current === '/auth/register') {
+          navigate('/dashboard');
         }
+        return;
       }
 
       setUser(null);
       setCheckingSession(false);
-
       const current = resolveRoutePath(window.location.pathname);
       if (current === '/account' || current === '/dashboard') {
         navigate('/auth/login');
@@ -93,7 +79,6 @@ export default function App() {
     });
 
     return () => {
-      active = false;
       unsubscribe();
     };
   }, [navigate]);

@@ -86,6 +86,7 @@ export function DashboardShell({
 
   useEffect(() => {
     const isNamedAdmin =
+      Boolean(user.isAdmin) ||
       user.username.toLowerCase() === 'itsmvsic' ||
       user.username.toLowerCase() === 'ashhtentv';
     setAdminState({ checked: true, isAdmin: isNamedAdmin });
@@ -95,7 +96,7 @@ export function DashboardShell({
         isAdmin: isNamedAdmin || state.isAdmin,
       });
     });
-  }, [user.id, user.username]);
+  }, [user.id, user.username, user.isAdmin]);
 
   useEffect(() => {
     if (adminState.checked && !adminState.isAdmin && activeSection === 'admin') {

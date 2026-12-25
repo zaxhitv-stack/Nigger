@@ -1,14 +1,13 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
+import { adminRouter } from './adminRoutes';
+import { authenticateRequest } from './auth';
+import { authRouter } from './authRoutes';
+import { isDatabaseConfigured } from './db';
+import { storeRouter } from './storeRoutes';
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const ALLOWED_PAY_CURRENCIES = new Set([
   'btc',
@@ -27,156 +26,20 @@ const ALLOWED_PAY_CURRENCIES = new Set([
   'ton',
 ]);
 
-const VERIFIED_ADMIN_EMAILS = new Set([
-  'itsmvsic@gmail.com',
-  'vexitaltvbusiness@gmail.com',
-  'itsmvsic@users.rulf.fo',
-  'ashhtentv@gmail.com',
-  'ashhtentv@users.rulf.fo',
-]);
-
-const GOOGLE_CERTS_URL =
-  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-
-function resolveFirebaseProjectId(): string {
-  if (process.env.FIREBASE_PROJECT_ID?.trim()) {
-    return process.env.FIREBASE_PROJECT_ID.trim();
-  }
-  if (process.env.VITE_FIREBASE_PROJECT_ID?.trim()) {
-    return process.env.VITE_FIREBASE_PROJECT_ID.trim();
-  }
-  const searchDirs = [
-    process.cwd(),
-    __dirname,
-    path.resolve(__dirname, '..'),
-    path.resolve(__dirname, '../..'),
-  ];
-  for (const dir of searchDirs) {
-    try {
-      const cfgPath = path.resolve(dir, 'firebase-applet-config.json');
-      if (fs.existsSync(cfgPath)) {
-        const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
-          projectId?: unknown;
-        };
-        if (typeof raw.projectId === 'string' && raw.projectId.trim()) {
-          return raw.projectId.trim();
-        }
-      }
-    } catch {
-      // Continue search
-    }
-  }
-  return 'gen-lang-client-0563569274';
-}
-
-const firebaseProjectId = resolveFirebaseProjectId();
-
-let cachedCerts: { certs: Record<string, string>; expiresAt: number } = {
-  certs: {},
-  expiresAt: 0,
-};
-
-async function getGooglePublicCerts(): Promise<Record<string, string>> {
-  const now = Date.now();
-  if (now < cachedCerts.expiresAt && Object.keys(cachedCerts.certs).length > 0) {
-    return cachedCerts.certs;
-  }
-  const res = await fetch(GOOGLE_CERTS_URL);
-  if (!res.ok) {
-    throw new Error('Unable to fetch token verification certificates.');
-  }
-  const data = (await res.json()) as Record<string, string>;
-  const cacheControl = res.headers.get('cache-control') || '';
-  const match = cacheControl.match(/max-age=(\d+)/i);
-  const maxAgeSec = match ? Math.min(3600, Math.max(60, Number(match[1]))) : 300;
-  cachedCerts = { certs: data, expiresAt: now + maxAgeSec * 1000 };
-  return data;
-}
-
 interface VerifiedAuthUser {
   uid: string;
   email: string | null;
-  emailVerified: boolean;
-  isBootstrapAdmin: boolean;
+  isAdmin: boolean;
 }
 
-function decodeBase64Url(input: string): Buffer {
-  const padLen = (4 - (input.length % 4)) % 4;
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
-  return Buffer.from(normalized, 'base64');
-}
-
-async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedAuthUser | null> {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice('Bearer '.length).trim();
-  if (!token || !firebaseProjectId) return null;
-
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-
+async function verifySessionBearerToken(req: Request): Promise<VerifiedAuthUser | null> {
   try {
-    const [rawHeader, rawPayload, rawSig] = parts;
-    const jwtHeader = JSON.parse(decodeBase64Url(rawHeader).toString('utf8')) as {
-      alg?: string;
-      kid?: string;
-    };
-    if (jwtHeader.alg !== 'RS256' || typeof jwtHeader.kid !== 'string') {
-      return null;
-    }
-
-    const certs = await getGooglePublicCerts();
-    const cert = certs[jwtHeader.kid];
-    if (!cert) return null;
-
-    const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(`${rawHeader}.${rawPayload}`);
-    verifier.end();
-    const sigOk = verifier.verify(cert, decodeBase64Url(rawSig));
-    if (!sigOk) return null;
-
-    const payload = JSON.parse(decodeBase64Url(rawPayload).toString('utf8')) as {
-      aud?: string;
-      iss?: string;
-      sub?: string;
-      exp?: number;
-      iat?: number;
-      email?: string;
-      email_verified?: boolean;
-      firebase?: { sign_in_provider?: string };
-    };
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (
-      payload.aud !== firebaseProjectId ||
-      payload.iss !== `https://securetoken.google.com/${firebaseProjectId}` ||
-      typeof payload.sub !== 'string' ||
-      !payload.sub ||
-      payload.sub.length > 128 ||
-      typeof payload.exp !== 'number' ||
-      payload.exp <= nowSec ||
-      typeof payload.iat !== 'number' ||
-      payload.iat > nowSec + 60 ||
-      payload.firebase?.sign_in_provider === 'anonymous'
-    ) {
-      return null;
-    }
-
-    const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
-    const emailVerified = payload.email_verified === true;
-    const isDirectAdmin =
-      email === 'itsmvsic@users.rulf.fo' ||
-      email === 'itsmvsic@gmail.com' ||
-      email === 'ashhtentv@users.rulf.fo' ||
-      email === 'ashhtentv@gmail.com';
+    const auth = await authenticateRequest(req);
+    if (!auth) return null;
     return {
-      uid: payload.sub,
-      email,
-      emailVerified,
-      isBootstrapAdmin: Boolean(
-        isDirectAdmin ||
-        (email && emailVerified && VERIFIED_ADMIN_EMAILS.has(email))
-      ),
+      uid: auth.user.id,
+      email: auth.user.email,
+      isAdmin: auth.user.isAdmin,
     };
   } catch {
     return null;
@@ -395,8 +258,12 @@ async function lookupSingleBin(bin: string): Promise<NormalizedBinInfo | null> {
 const apiRouter = express.Router();
 
 apiRouter.get('/health', (_req, res) => {
-  res.json({ ok: true });
+  res.json({ ok: true, databaseConfigured: isDatabaseConfigured() });
 });
+
+apiRouter.use('/auth', authRouter);
+apiRouter.use('/admin', adminRouter);
+apiRouter.use(storeRouter);
 
 apiRouter.get('/nowpayments/config', (_req, res) => {
   res.json({
@@ -459,7 +326,7 @@ apiRouter.post('/nowpayments/estimate', async (req: Request, res: Response) => {
 });
 
 apiRouter.post('/nowpayments/create-payment', async (req: Request, res: Response) => {
-  const caller = await verifyFirebaseBearerToken(req);
+  const caller = await verifySessionBearerToken(req);
   if (!caller) {
     res.status(401).json({ error: 'Please sign in to create a deposit invoice.' });
     return;
@@ -552,7 +419,7 @@ apiRouter.post('/nowpayments/create-payment', async (req: Request, res: Response
 });
 
 apiRouter.get('/nowpayments/payment/:paymentId', async (req: Request, res: Response) => {
-  const caller = await verifyFirebaseBearerToken(req);
+  const caller = await verifySessionBearerToken(req);
   if (!caller) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
@@ -587,7 +454,7 @@ apiRouter.get('/nowpayments/payment/:paymentId', async (req: Request, res: Respo
 
     const orderId = typeof data.order_id === 'string' ? data.order_id : '';
     const isOwner = orderId.startsWith(`${caller.uid}_`);
-    const allowAdminHeader = req.headers['x-admin-check'] === 'true' && caller.isBootstrapAdmin;
+    const allowAdminHeader = req.headers['x-admin-check'] === 'true' && caller.isAdmin;
     if (!isOwner && !allowAdminHeader) {
       res.status(403).json({ error: 'You do not have access to this invoice.' });
       return;
@@ -660,7 +527,7 @@ apiRouter.post('/nowpayments/ipn', (req: Request, res: Response) => {
 });
 
 apiRouter.post('/bin/lookup', async (req: Request, res: Response) => {
-  const caller = await verifyFirebaseBearerToken(req);
+  const caller = await verifySessionBearerToken(req);
   if (!caller) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
@@ -702,7 +569,7 @@ apiRouter.post('/bin/lookup', async (req: Request, res: Response) => {
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '512kb' }));
 
 // Mount router under both `/api` and root `/` so it handles both
 // standard path requests and stripped serverless path requests

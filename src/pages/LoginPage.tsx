@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { AuthUser } from '../lib/api';
+import { checkBackendHealth } from '../lib/apiClient';
 import { loginWithFirebaseAuth } from '../lib/firebase';
 import { validateIdentifier, type RoutePath } from '../lib/validation';
 import { PasswordInput } from '../components/PasswordInput';
@@ -16,6 +17,15 @@ export function LoginPage({ onNavigate, onAuthenticated }: LoginPageProps) {
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [dbMissing, setDbMissing] = useState(false);
+
+  useEffect(() => {
+    void checkBackendHealth().then((health) => {
+      if (!health.databaseConfigured) {
+        setDbMissing(true);
+      }
+    });
+  }, []);
 
   const canSubmit =
     Boolean(identifier.trim()) && Boolean(password) && !submitting;
@@ -46,8 +56,9 @@ export function LoginPage({ onNavigate, onAuthenticated }: LoginPageProps) {
         id: profile.uid,
         username: profile.username,
         email: profile.email,
+        isAdmin: profile.isAdmin,
         createdAt: profile.createdAt,
-        authSource: 'firebase',
+        authSource: 'supabase',
         session: { rememberMe, expiresAt: '' },
       });
     } catch (err) {
@@ -71,6 +82,21 @@ export function LoginPage({ onNavigate, onAuthenticated }: LoginPageProps) {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {dbMissing && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-md border border-amber-500/40 bg-amber-950/35 px-3.5 py-2.5 text-[12.5px] text-amber-200"
+          >
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+              aria-hidden="true"
+            />
+            <span>
+              Supabase database not connected yet. Add <code className="font-mono text-amber-100">DATABASE_URL</code> and{' '}
+              <code className="font-mono text-amber-100">SESSION_SECRET</code> in your environment variables to enable sign-in.
+            </span>
+          </div>
+        )}
         {error && (
           <div
             role="alert"
