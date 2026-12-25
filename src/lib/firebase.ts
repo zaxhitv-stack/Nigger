@@ -38,7 +38,7 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
 import {
   getUtcLeaderboardWeekRange,
   type RawLeaderboardRecord,
@@ -104,8 +104,42 @@ import {
   validateUsername,
 } from './validation';
 
+const envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim();
+const envDatabaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim();
+
+const firebaseConfig = {
+  apiKey:
+    import.meta.env.VITE_FIREBASE_API_KEY?.trim() || defaultFirebaseConfig.apiKey,
+  authDomain:
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ||
+    (envProjectId
+      ? `${envProjectId}.firebaseapp.com`
+      : defaultFirebaseConfig.authDomain),
+  projectId: envProjectId || defaultFirebaseConfig.projectId,
+  storageBucket:
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() ||
+    (envProjectId
+      ? `${envProjectId}.firebasestorage.app`
+      : defaultFirebaseConfig.storageBucket),
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() ||
+    defaultFirebaseConfig.messagingSenderId,
+  appId:
+    import.meta.env.VITE_FIREBASE_APP_ID?.trim() || defaultFirebaseConfig.appId,
+  measurementId:
+    import.meta.env.VITE_FIREBASE_MEASUREMENT_ID?.trim() ||
+    defaultFirebaseConfig.measurementId,
+};
+
+const resolvedDatabaseId = envProjectId
+  ? envDatabaseId || '(default)'
+  : envDatabaseId || defaultFirebaseConfig.firestoreDatabaseId || '(default)';
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db =
+  resolvedDatabaseId === '(default)'
+    ? getFirestore(app)
+    : getFirestore(app, resolvedDatabaseId);
 export const auth = getAuth(app);
 
 export enum OperationType {
