@@ -571,32 +571,48 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '512kb' }));
 
+const FUNCTION_ENTRY_PATHS = new Set([
+  '/api/index.js',
+  '/api/index.js/',
+  '/api/index',
+  '/api/index/',
+  '/index.js',
+  '/',
+]);
+
 app.use((req, _res, next) => {
   if (typeof req.url === 'string') {
     const qIdx = req.url.indexOf('?');
     const pathname = qIdx === -1 ? req.url : req.url.slice(0, qIdx);
     const search = qIdx === -1 ? '' : req.url.slice(qIdx + 1);
-    if (pathname === '/api/index.js' || pathname === '/api/index') {
-      const params = new URLSearchParams(search);
-      const apiPath = params.get('__api_path');
-      if (apiPath) {
-        params.delete('__api_path');
-        const cleanPath = apiPath.replace(/^\/+/, '').replace(/[\r\n]/g, '');
-        if (!cleanPath.includes('..')) {
-          const rest = params.toString();
-          req.url = rest ? `/api/${cleanPath}?${rest}` : `/api/${cleanPath}`;
-        }
-      } else {
-        const rawOrig =
-          req.headers['x-forwarded-uri'] || req.headers['x-original-url'];
-        if (
-          typeof rawOrig === 'string' &&
-          rawOrig.startsWith('/api/') &&
-          !rawOrig.includes('..') &&
-          !/[\r\n]/.test(rawOrig)
-        ) {
-          req.url = rawOrig;
-        }
+    const params = search ? new URLSearchParams(search) : null;
+    const rawApiPath = params?.get('__api_path');
+
+    if (params && rawApiPath !== null && rawApiPath !== undefined) {
+      params.delete('__api_path');
+      const cleaned = rawApiPath
+        .replace(/^\/+/, '')
+        .replace(/[\r\n\\]/g, '')
+        .replace(/^api\/+/, '');
+      if (cleaned && !cleaned.includes('..')) {
+        const rest = params.toString();
+        req.url = rest ? `/api/${cleaned}?${rest}` : `/api/${cleaned}`;
+      } else if (!cleaned) {
+        const rest = params.toString();
+        req.url = rest ? `/api?${rest}` : '/api';
+      }
+    } else if (FUNCTION_ENTRY_PATHS.has(pathname)) {
+      const rawOrig =
+        req.headers['x-vercel-original-url'] ||
+        req.headers['x-forwarded-uri'] ||
+        req.headers['x-original-url'];
+      if (
+        typeof rawOrig === 'string' &&
+        (rawOrig === '/api' || rawOrig.startsWith('/api/') || rawOrig.startsWith('/api?')) &&
+        !rawOrig.includes('..') &&
+        !/[\r\n\\]/.test(rawOrig)
+      ) {
+        req.url = rawOrig;
       }
     }
   }
