@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild src/server/app.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.js",
+    "vercel-build": "vite build",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
