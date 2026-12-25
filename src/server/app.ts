@@ -574,6 +574,9 @@ app.use(express.json({ limit: '512kb' }));
 // Mount router under both `/api` and root `/` so it handles both
 // standard path requests and stripped serverless path requests
 app.use('/api', apiRouter);
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
 app.use(apiRouter);
 
 app.use(
