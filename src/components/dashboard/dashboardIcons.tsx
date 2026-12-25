@@ -1,0 +1,37 @@
+import {
+  FileText,
+  Gift,
+  HelpCircle,
+  History,
+  Home,
+  MessageSquare,
+  Receipt,
+  Send,
+  Settings,
+  Shield,
+  ShoppingBag,
+  Store,
+  Ticket,
+  Trophy,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import type { DashboardSectionId } from '../../lib/dashboardNav';
+
+export const DASHBOARD_SECTION_ICONS: Record<DashboardSectionId, LucideIcon> = {
+  home: Home,
+  'buy-cards': ShoppingBag,
+  'buy-logs': FileText,
+  deposit: Wallet,
+  'my-deposits': History,
+  referral: Gift,
+  'redeem-code': Ticket,
+  leaderboard: Trophy,
+  orders: Receipt,
+  'my-tickets': MessageSquare,
+  'create-ticket': HelpCircle,
+  'apply-partner': Store,
+  'account-settings': Settings,
+  admin: Shield,
+  community: Send,
+};

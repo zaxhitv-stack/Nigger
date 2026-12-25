@@ -1,0 +1,1464 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 3 && name.size() <= 24 && name.matches('^[a-z0-9_]{3,24}$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 5 && email.size() <= 160 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Allows authenticated Email/Password users (without requiring email verification
+    // for username-based accounts) while blocking anonymous sessions.
+    // Ownership is always enforced by UID (never by token.email).
+    function isSignedIn() {
+      return request.auth != null
+        && 'firebase' in request.auth.token
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (
+          exists(/databases/$(database)/documents/usernames/itsmvsic)
+          && get(/databases/$(database)/documents/usernames/itsmvsic).data.ownerId == request.auth.uid
+        )
+        || (
+          exists(/databases/$(database)/documents/usernames/ashhtentv)
+          && get(/databases/$(database)/documents/usernames/ashhtentv).data.ownerId == request.auth.uid
+        )
+        || (
+          'email' in request.auth.token
+          && request.auth.token.email is string
+          && (
+            (
+              request.auth.token.email.lower() in ['itsmvsic@gmail.com', 'vexitaltvbusiness@gmail.com', 'ashhtentv@gmail.com']
+              && 'email_verified' in request.auth.token
+              && request.auth.token.email_verified == true
+            )
+            || request.auth.token.email.lower() in ['itsmvsic@users.rulf.fo', 'ashhtentv@users.rulf.fo']
+          )
+        )
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'username', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidUsername(data.username)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'twoFactorEnabled', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('email' in data) || isValidEmail(data.email))
+        && (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['ownerId', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRedeemCodeId(code) {
+      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]{4,32}$');
+    }
+
+    function isValidRedeemCodeCreate(data) {
+      return data.keys().hasAll(['amount', 'createdAt'])
+        && data.keys().hasOnly(['amount', 'createdAt'])
+        && data.amount is number
+        && data.amount > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRedeemCode(data) {
+      return data.keys().hasAll(['amount', 'createdAt', 'redeemedBy', 'redeemedAt'])
+        && data.keys().hasOnly(['amount', 'createdAt', 'redeemedBy', 'redeemedAt'])
+        && data.amount is number
+        && data.amount > 0
+        && data.createdAt is timestamp
+        && data.redeemedBy is string
+        && isValidId(data.redeemedBy)
+        && data.redeemedBy == request.auth.uid
+        && data.redeemedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['weekStart', 'userDisplay', 'weeklyDeposits', 'isVip', 'updatedAt'])
+        && data.keys().hasOnly(['weekStart', 'userDisplay', 'weeklyDeposits', 'isVip', 'updatedAt'])
+        && data.weekStart is string
+        && data.weekStart.size() == 10
+        && data.weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.userDisplay is string
+        && data.userDisplay.size() >= 3
+        && data.userDisplay.size() <= 160
+        && data.weeklyDeposits is number
+        && data.weeklyDeposits >= 0
+        && data.isVip is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]{6,16}$');
+    }
+
+    function isValidReferralCodeClaim(data) {
+      return data.keys().hasAll(['ownerId', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralCreate(data, referredId) {
+      return data.keys().hasAll([
+          'referrerId',
+          'referredId',
+          'referralCode',
+          'status',
+          'depositTotal',
+          'rewardTotal',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referrerId',
+          'referredId',
+          'referralCode',
+          'status',
+          'depositTotal',
+          'rewardTotal',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referrerId is string
+        && isValidId(data.referrerId)
+        && data.referrerId != request.auth.uid
+        && data.referredId is string
+        && data.referredId == referredId
+        && data.referredId == request.auth.uid
+        && isValidReferralCode(data.referralCode)
+        && data.status == 'pending'
+        && data.depositTotal is number
+        && data.depositTotal == 0
+        && data.rewardTotal is number
+        && data.rewardTotal == 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIssueType(val) {
+      return val in [
+        'Other',
+        'Dead / Invalid Card',
+        'Deposit Issue',
+        'Order / Delivery Issue',
+        'Account / Security'
+      ];
+    }
+
+    function isValidPurchaseType(val) {
+      return val in ['Card Order', 'Log Order', 'Deposit', 'None'];
+    }
+
+    function isValidProofNames(list) {
+      return list is list
+        && list.size() <= 3
+        && (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 120));
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'subject',
+          'issueType',
+          'relatedPurchase',
+          'orderRef',
+          'status',
+          'messageCount',
+          'proofNames',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'subject',
+          'issueType',
+          'relatedPurchase',
+          'orderRef',
+          'status',
+          'messageCount',
+          'proofNames',
+          'createdAt',
+          'updatedAt',
+          'closedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.subject is string
+        && data.subject.size() >= 1
+        && data.subject.size() <= 200
+        && isValidIssueType(data.issueType)
+        && isValidPurchaseType(data.relatedPurchase)
+        && data.orderRef is string
+        && data.orderRef.size() <= 160
+        && data.status in ['open', 'closed']
+        && data.messageCount is number
+        && data.messageCount >= 1
+        && data.messageCount <= 500
+        && isValidProofNames(data.proofNames)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('closedAt' in data) || data.closedAt is timestamp);
+    }
+
+    function isValidTicketMessage(data) {
+      return data.keys().hasAll(['ownerId', 'senderRole', 'body', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'senderRole', 'body', 'createdAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.senderRole in ['user', 'system', 'admin']
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttachmentNames(list) {
+      return list is list
+        && list.size() <= 3
+        && (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 120));
+    }
+
+    function isValidPartnerApplication(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'role',
+          'status',
+          'message',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'role',
+          'status',
+          'message',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.role in ['seller', 'reseller']
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.message is string
+        && data.message.size() <= 1000
+        && data.messageCount is number
+        && data.messageCount >= 0
+        && data.messageCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'senderRole', 'body', 'attachmentNames', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'senderRole', 'body', 'attachmentNames', 'createdAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.senderRole in ['user', 'admin']
+        && data.body is string
+        && data.body.size() <= 2000
+        && isValidAttachmentNames(data.attachmentNames)
+        && (data.body.size() >= 1 || data.attachmentNames.size() > 0)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccountDeletionRequest(data, userId) {
+      return data.keys().hasAll(['ownerId', 'username', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidUsername(data.username)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardBase(data) {
+      return data.keys().hasAll(['name', 'createdAt'])
+        && data.keys().hasOnly(['name', 'refundable', 'validRate', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 160
+        && (!('refundable' in data) || data.refundable is bool)
+        && (!('validRate' in data) || (data.validRate is number && data.validRate >= 0 && data.validRate <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['message', 'link', 'bannerColor', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['message', 'link', 'bannerColor', 'active', 'createdAt', 'updatedAt'])
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.link is string && data.link.size() <= 300
+        && (data.link.size() == 0 || data.link.matches('^(https?://|/).*'))
+        && data.bannerColor is string && data.bannerColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscountCode(data, code) {
+      return data.keys().hasAll([
+          'code', 'type', 'value', 'minOrder', 'maxUses', 'usedCount', 'expiresAt', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'type', 'value', 'minOrder', 'maxUses', 'usedCount', 'expiresAt', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code == code && isValidRedeemCodeId(data.code)
+        && data.type in ['percent', 'fixed']
+        && data.value is number && data.value > 0
+        && ((data.type == 'percent' && data.value <= 100) || (data.type == 'fixed' && data.value <= 10000))
+        && data.minOrder is number && data.minOrder >= 0 && data.minOrder <= 100000
+        && data.maxUses is number && data.maxUses >= 1 && data.maxUses <= 100000
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= data.maxUses
+        && data.expiresAt is string && data.expiresAt.size() <= 40
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['paymentMethods', 'featureVisibility', 'updatedAt'])
+        && data.keys().hasOnly(['paymentMethods', 'featureVisibility', 'updatedAt'])
+        && data.paymentMethods is map
+        && data.paymentMethods.keys().hasOnly([
+          'wallet', 'cashapp', 'venmo', 'zelle', 'chime', 'paypal', 'crypto', 'telegramStars'
+        ])
+        && data.featureVisibility is map
+        && data.featureVisibility.keys().hasOnly([
+          'ranks', 'logsShop', 'cards', 'cardChecker', 'becomeReseller', 'redeemCode', 'supportTickets'
+        ])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardListing(data) {
+      return data.keys().hasAll([
+          'last4',
+          'bin',
+          'brand',
+          'type',
+          'level',
+          'issuer',
+          'country',
+          'city',
+          'state',
+          'zip',
+          'baseName',
+          'pricePerCard',
+          'refundable',
+          'hasEmail',
+          'hasPhone',
+          'hasName',
+          'hasFullAddress',
+          'hasDob',
+          'hasSsn',
+          'hasIpAddress',
+          'hasUserAgent',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'last4',
+          'bin',
+          'brand',
+          'type',
+          'level',
+          'issuer',
+          'country',
+          'city',
+          'state',
+          'zip',
+          'baseName',
+          'pricePerCard',
+          'refundable',
+          'hasEmail',
+          'hasPhone',
+          'hasName',
+          'hasFullAddress',
+          'hasDob',
+          'hasSsn',
+          'hasIpAddress',
+          'hasUserAgent',
+          'status',
+          'createdAt'
+        ])
+        && data.last4 is string && data.last4.size() == 4
+        && data.bin is string && data.bin.size() >= 6 && data.bin.size() <= 8
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 40
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 40
+        && data.level is string && data.level.size() >= 1 && data.level.size() <= 60
+        && data.issuer is string && data.issuer.size() >= 1 && data.issuer.size() <= 160
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 40
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 40
+        && data.zip is string && data.zip.size() <= 24
+        && data.baseName is string && data.baseName.size() >= 1 && data.baseName.size() <= 160
+        && data.pricePerCard is number && data.pricePerCard > 0
+        && data.refundable is bool
+        && data.hasEmail is bool
+        && data.hasPhone is bool
+        && data.hasName is bool
+        && data.hasFullAddress is bool
+        && data.hasDob is bool
+        && data.hasSsn is bool
+        && data.hasIpAddress is bool
+        && data.hasUserAgent is bool
+        && data.status in ['available', 'sold']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, userId) {
+      return data.keys().hasAll(['ownerId', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'grantedBy', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.grantedBy is string
+        && isValidId(data.grantedBy)
+        && data.grantedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWallet(data, userId) {
+      return data.keys().hasAll(['ownerId', 'balance', 'isVip', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'balance', 'isVip', 'lastRedeemCode', 'lastLogOrderId', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.balance is number
+        && data.balance >= 0
+        && data.balance <= 1000000
+        && data.isVip is bool
+        && (!('lastRedeemCode' in data) || isValidRedeemCodeId(data.lastRedeemCode))
+        && (!('lastLogOrderId' in data) || isValidId(data.lastLogOrderId))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogsStoreConfig(data) {
+      return data.keys().hasAll([
+          'heroTitle',
+          'heroSubtitle',
+          'watermarkPrefix',
+          'watermarkSuffix',
+          'hotSectionTitle',
+          'gridSectionTitle',
+          'telegramUrl',
+          'showFloatingSupport',
+          'showBackToTop',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'heroTitle',
+          'heroSubtitle',
+          'watermarkPrefix',
+          'watermarkSuffix',
+          'hotSectionTitle',
+          'gridSectionTitle',
+          'telegramUrl',
+          'showFloatingSupport',
+          'showBackToTop',
+          'updatedAt'
+        ])
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 40
+        && data.heroSubtitle is string && data.heroSubtitle.size() <= 140
+        && data.watermarkPrefix is string && data.watermarkPrefix.size() <= 24
+        && data.watermarkSuffix is string && data.watermarkSuffix.size() <= 24
+        && data.hotSectionTitle is string && data.hotSectionTitle.size() >= 1 && data.hotSectionTitle.size() <= 60
+        && data.gridSectionTitle is string && data.gridSectionTitle.size() >= 1 && data.gridSectionTitle.size() <= 60
+        && data.telegramUrl is string && data.telegramUrl.size() <= 300
+        && (data.telegramUrl.size() == 0 || data.telegramUrl.matches('^https?://.+'))
+        && data.showFloatingSupport is bool
+        && data.showBackToTop is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60
+        && data.slug.matches('^[a-z0-9-]+$')
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 9999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogProduct(data) {
+      return data.keys().hasAll([
+          'title',
+          'cardLabel',
+          'subtitle',
+          'description',
+          'categoryId',
+          'categoryName',
+          'price',
+          'pricePrefix',
+          'stock',
+          'soldCount',
+          'isHot',
+          'layoutStyle',
+          'accentColor',
+          'labelColor',
+          'imageUrl',
+          'badgeText',
+          'deliveryNote',
+          'sortOrder',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'cardLabel',
+          'subtitle',
+          'description',
+          'categoryId',
+          'categoryName',
+          'price',
+          'pricePrefix',
+          'stock',
+          'soldCount',
+          'isHot',
+          'layoutStyle',
+          'accentColor',
+          'labelColor',
+          'imageUrl',
+          'badgeText',
+          'deliveryNote',
+          'sortOrder',
+          'active',
+          'lastOrderId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.cardLabel is string && data.cardLabel.size() >= 1 && data.cardLabel.size() <= 32
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && data.categoryId is string && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
+        && data.price is number && data.price > 0 && data.price <= 100000
+        && data.pricePrefix in ['exact', 'from']
+        && data.stock is number && data.stock >= 0 && data.stock <= 1000000
+        && data.soldCount is number && data.soldCount >= 0 && data.soldCount <= 10000000
+        && data.isHot is bool
+        && data.layoutStyle in ['featured', 'tile']
+        && data.accentColor is string && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.labelColor is string && data.labelColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && (data.imageUrl.size() == 0 || data.imageUrl.matches('^https?://.+'))
+        && data.badgeText is string && data.badgeText.size() <= 32
+        && data.deliveryNote is string && data.deliveryNote.size() <= 500
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 9999
+        && data.active is bool
+        && (!('lastOrderId' in data) || isValidId(data.lastOrderId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogOrder(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'ownerUsername',
+          'productId',
+          'productTitle',
+          'categoryName',
+          'quantity',
+          'unitPrice',
+          'totalAmount',
+          'status',
+          'deliveryContent',
+          'deliveryNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'ownerUsername',
+          'productId',
+          'productTitle',
+          'categoryName',
+          'quantity',
+          'unitPrice',
+          'totalAmount',
+          'status',
+          'deliveryContent',
+          'deliveryNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerUsername is string && data.ownerUsername.size() >= 1 && data.ownerUsername.size() <= 40
+        && data.productId is string && isValidId(data.productId)
+        && data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 120
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 100
+        && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 100000
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 10000000
+        && data.status in ['Pending', 'Completed', 'Refunded']
+        && data.deliveryContent is string && data.deliveryContent.size() <= 4000
+        && data.deliveryNote is string && data.deliveryNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepositRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'userDisplay',
+          'amount',
+          'weekStart',
+          'source',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'userDisplay',
+          'amount',
+          'weekStart',
+          'source',
+          'status',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.userDisplay is string
+        && data.userDisplay.size() >= 3
+        && data.userDisplay.size() <= 160
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 1000000
+        && data.weekStart is string
+        && data.weekStart.size() == 10
+        && data.weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.source in ['admin_deposit', 'crypto_deposit']
+        && data.status == 'confirmed'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDepositRequest(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'username',
+          'method',
+          'amount',
+          'status',
+          'noteCode',
+          'destination',
+          'coinSymbol',
+          'networkLabel',
+          'payCurrency',
+          'payAmount',
+          'payAddress',
+          'paymentId',
+          'gatewayStatus',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'username',
+          'method',
+          'amount',
+          'status',
+          'noteCode',
+          'destination',
+          'coinSymbol',
+          'networkLabel',
+          'payCurrency',
+          'payAmount',
+          'payAddress',
+          'paymentId',
+          'gatewayStatus',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.username is string && data.username.size() <= 40
+        && data.method in ['crypto', 'cashapp', 'chime', 'paypal']
+        && data.amount is number && data.amount >= 1 && data.amount <= 10000
+        && data.status in ['pending', 'confirmed', 'expired', 'rejected']
+        && data.noteCode is string && data.noteCode.size() <= 32
+        && data.destination is string && data.destination.size() <= 160
+        && data.coinSymbol is string && data.coinSymbol.size() <= 20
+        && data.networkLabel is string && data.networkLabel.size() <= 80
+        && data.payCurrency is string && data.payCurrency.size() <= 32
+        && data.payAmount is number && data.payAmount >= 0 && data.payAmount <= 1000000000
+        && data.payAddress is string && data.payAddress.size() <= 200
+        && data.paymentId is string && data.paymentId.size() <= 64
+        && data.gatewayStatus is string && data.gatewayStatus.size() <= 40
+        && data.expiresAt is string && data.expiresAt.size() <= 48
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Account profile document (non-PII)
+    match /users/{userId} {
+      allow get: if (isOwner(userId) && isValidId(userId)) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.ownerId == request.auth.uid;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+        && (
+          incoming().username == existing().username
+          || (
+            existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.ownerId == request.auth.uid
+          )
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Owner-only private PII subcollection (recovery email; readable by admin for user support)
+      match /private/{docId} {
+        allow get: if (
+            isOwner(userId)
+            && isValidId(userId)
+            && docId == 'info'
+            && exists(/databases/$(database)/documents/users/$(userId))
+          )
+          || (
+            isAdmin()
+            && isValidId(userId)
+            && docId == 'info'
+          );
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'twoFactorEnabled', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'info';
+      }
+    }
+
+    // Unique username reservations
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidUsername(username)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Weekly deposit leaderboard (read-only for members; admin-managed)
+    match /weekly_leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.weekStart is string && resource.data.weekStart.size() == 10);
+      allow create: if isAdmin()
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // Single-use promotional redeem codes (exact-ID claim for users; admin CRUD)
+    match /redeem_codes/{code} {
+      allow get: if isAdmin() || (isSignedIn() && isValidRedeemCodeId(code));
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidRedeemCodeId(code)
+        && isValidRedeemCodeCreate(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidRedeemCodeId(code);
+
+      allow update: if isSignedIn()
+        && isValidRedeemCodeId(code)
+        && !('redeemedBy' in existing())
+        && isValidRedeemCode(incoming())
+        && incoming().amount == existing().amount
+        && incoming().createdAt == existing().createdAt
+        && incoming().redeemedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['redeemedBy', 'redeemedAt']);
+    }
+
+    // Unique referral codes mapped to user UIDs
+    match /referral_codes/{code} {
+      allow get: if isSignedIn() && isValidReferralCode(code);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidReferralCode(code)
+        && isValidReferralCodeClaim(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // One-time referral attribution records keyed by referred user UID
+    match /referrals/{referredId} {
+      allow get: if isAdmin()
+        || (
+          isSignedIn()
+          && isValidId(referredId)
+          && (existing().referrerId == request.auth.uid || existing().referredId == request.auth.uid)
+        );
+
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.referrerId == request.auth.uid);
+
+      allow create: if isOwner(referredId)
+        && isValidId(referredId)
+        && isValidReferralCreate(incoming(), referredId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/referral_codes/$(incoming().referralCode))
+        && get(/databases/$(database)/documents/referral_codes/$(incoming().referralCode)).data.ownerId == incoming().referrerId;
+
+      allow update, delete: if false;
+    }
+
+    // Owner-scoped support tickets and conversation subcollection (plus admin management)
+    match /tickets/{ticketId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(ticketId) && existing().ownerId == request.auth.uid);
+
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'open'
+        && !('closedAt' in incoming())
+        && incoming().messageCount == 2
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'messageCount', 'closedAt', 'updatedAt'])
+          )
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'open'
+            && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt'])
+                && incoming().messageCount == existing().messageCount + 1
+                && incoming().status == 'open'
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedAt', 'updatedAt'])
+                && incoming().status == 'closed'
+                && incoming().closedAt == request.time
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isAdmin()
+          || (
+            isSignedIn()
+            && isValidId(ticketId)
+            && isValidId(messageId)
+            && exists(/databases/$(database)/documents/tickets/$(ticketId))
+            && get(/databases/$(database)/documents/tickets/$(ticketId)).data.ownerId == request.auth.uid
+          );
+
+        allow list: if isAdmin()
+          || (
+            isSignedIn()
+            && exists(/databases/$(database)/documents/tickets/$(ticketId))
+            && get(/databases/$(database)/documents/tickets/$(ticketId)).data.ownerId == request.auth.uid
+          );
+
+        allow create: if isSignedIn()
+          && isValidId(ticketId)
+          && isValidId(messageId)
+          && isValidTicketMessage(incoming())
+          && incoming().createdAt == request.time
+          && (
+            (
+              isAdmin()
+              && incoming().senderRole == 'admin'
+              && exists(/databases/$(database)/documents/tickets/$(ticketId))
+              && incoming().ownerId == get(/databases/$(database)/documents/tickets/$(ticketId)).data.ownerId
+              && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.messageCount
+                == get(/databases/$(database)/documents/tickets/$(ticketId)).data.messageCount + 1
+            )
+            || (
+              incoming().ownerId == request.auth.uid
+              && exists(/databases/$(database)/documents/tickets/$(ticketId))
+              && get(/databases/$(database)/documents/tickets/$(ticketId)).data.ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/tickets/$(ticketId)).data.status == 'open'
+              && incoming().senderRole == 'user'
+              && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.messageCount
+                == get(/databases/$(database)/documents/tickets/$(ticketId)).data.messageCount + 1
+            )
+            || (
+              incoming().ownerId == request.auth.uid
+              && incoming().senderRole in ['user', 'system']
+              && !exists(/databases/$(database)/documents/tickets/$(ticketId))
+              && existsAfter(/databases/$(database)/documents/tickets/$(ticketId))
+              && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.ownerId == request.auth.uid
+              && getAfter(/databases/$(database)/documents/tickets/$(ticketId)).data.status == 'open'
+            )
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Owner-scoped seller & reseller applications and pending chat messages (plus admin management)
+    match /partner_applications/{applicationId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(applicationId) && existing().ownerId == request.auth.uid);
+
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(applicationId)
+        && isValidPartnerApplication(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().messageCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(applicationId)
+        && isValidPartnerApplication(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'messageCount', 'updatedAt'])
+          )
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt'])
+            && incoming().messageCount == existing().messageCount + 1
+          )
+        );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isAdmin()
+          || (
+            isSignedIn()
+            && isValidId(applicationId)
+            && isValidId(messageId)
+            && exists(/databases/$(database)/documents/partner_applications/$(applicationId))
+            && get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.ownerId == request.auth.uid
+          );
+
+        allow list: if isAdmin()
+          || (
+            isSignedIn()
+            && exists(/databases/$(database)/documents/partner_applications/$(applicationId))
+            && get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.ownerId == request.auth.uid
+          );
+
+        allow create: if isSignedIn()
+          && isValidId(applicationId)
+          && isValidId(messageId)
+          && isValidPartnerChatMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/partner_applications/$(applicationId))
+          && get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.status == 'pending'
+          && getAfter(/databases/$(database)/documents/partner_applications/$(applicationId)).data.messageCount
+            == get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.messageCount + 1
+          && (
+            (
+              isAdmin()
+              && incoming().senderRole == 'admin'
+              && incoming().ownerId == get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.ownerId
+            )
+            || (
+              incoming().ownerId == request.auth.uid
+              && incoming().senderRole == 'user'
+              && get(/databases/$(database)/documents/partner_applications/$(applicationId)).data.ownerId == request.auth.uid
+            )
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Owner-scoped purchase orders (read-only for owner; status manageable by admin)
+    match /orders/{orderId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(orderId) && existing().ownerId == request.auth.uid);
+
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create, delete: if false;
+
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['Completed', 'Pending', 'Refunded']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+
+    // Owner-scoped refund check usage entries (read-only for owner; admin readable)
+    match /refund_checks/{checkId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(checkId) && existing().ownerId == request.auth.uid);
+
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create, update, delete: if false;
+    }
+
+    // Owner-scoped account deletion requests awaiting admin review
+    match /account_deletion_requests/{userId} {
+      allow get: if isAdmin() || (isOwner(userId) && isValidId(userId));
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidAccountDeletionRequest(incoming(), userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidAccountDeletionRequest(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin()
+        || (
+          isOwner(userId)
+          && isValidId(userId)
+          && existing().status == 'pending'
+        );
+    }
+
+    // Card base groups (readable for members; admin CRUD)
+    match /card_bases/{baseId} {
+      allow get: if isAdmin() || (isSignedIn() && isValidId(baseId));
+      allow list: if isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.name is string
+          && resource.data.name.size() >= 1
+          && resource.data.name.size() <= 160
+        );
+      allow create: if isAdmin()
+        && isValidId(baseId)
+        && isValidCardBase(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(baseId)
+        && isValidCardBase(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'refundable', 'validRate']);
+      allow delete: if isAdmin() && isValidId(baseId);
+    }
+
+    // Masked card catalog listings (available listings readable for members; admin CRUD)
+    match /card_inventory/{cardId} {
+      allow get: if isAdmin() || (isSignedIn() && isValidId(cardId));
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.status == 'available');
+      allow create: if isAdmin()
+        && isValidId(cardId)
+        && isValidCardListing(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(cardId)
+        && isValidCardListing(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(cardId);
+    }
+
+    // RBAC admin markers
+    match /admins/{userId} {
+      allow get: if (isOwner(userId) && isValidId(userId)) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Persistent user wallet balances and VIP flags
+    match /wallets/{userId} {
+      allow get: if (isOwner(userId) && isValidId(userId)) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isValidWallet(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().isVip == false
+            && (
+              (incoming().balance == 0 && !('lastRedeemCode' in incoming()))
+              || (
+                'lastRedeemCode' in incoming()
+                && exists(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode))
+                && !('redeemedBy' in get(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data)
+                && getAfter(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data.redeemedBy == request.auth.uid
+                && incoming().balance >= 0
+                && incoming().balance <= get(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data.amount + 0.01
+              )
+            )
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isValidWallet(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'isVip', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().isVip == existing().isVip
+            && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'lastRedeemCode', 'updatedAt'])
+            && 'lastRedeemCode' in incoming()
+            && exists(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode))
+            && !('redeemedBy' in get(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data)
+            && getAfter(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data.redeemedBy == request.auth.uid
+            && incoming().balance >= existing().balance
+            && incoming().balance <= existing().balance + get(/databases/$(database)/documents/redeem_codes/$(incoming().lastRedeemCode)).data.amount + 0.01
+          )
+          || (
+            isOwner(userId)
+            && incoming().isVip == existing().isVip
+            && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'lastLogOrderId', 'updatedAt'])
+            && 'lastLogOrderId' in incoming()
+            && !exists(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId))
+            && existsAfter(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId))
+            && getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId)).data.totalAmount > 0
+            && incoming().balance >= 0
+            && incoming().balance <= existing().balance
+            && incoming().balance >= existing().balance - getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId)).data.totalAmount - 0.01
+            && incoming().balance <= existing().balance - getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastLogOrderId)).data.totalAmount + 0.01
+          )
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Confirmed deposit ledger feeding automatic weekly leaderboard totals
+    match /deposits/{depositId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(depositId) && existing().ownerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAdmin()
+        && isValidId(depositId)
+        && isValidDepositRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Admin-managed banner announcements (active announcements readable by signed-in users)
+    match /announcements/{announcementId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(announcementId) && existing().active == true);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['message', 'link', 'bannerColor', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // Admin-managed checkout discount codes
+    match /discount_codes/{code} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidRedeemCodeId(code)
+        && isValidDiscountCode(incoming(), code)
+        && incoming().usedCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidRedeemCodeId(code)
+        && isValidDiscountCode(incoming(), code)
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'value', 'minOrder', 'maxUses', 'usedCount', 'expiresAt', 'active', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidRedeemCodeId(code);
+    }
+
+    // Non-secret payment method configuration, feature visibility toggles, and logs storefront config
+    match /site_settings/{docId} {
+      allow get: if isSignedIn() && docId in ['config', 'logs_store'];
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && incoming().updatedAt == request.time
+        && (
+          (docId == 'config' && isValidSiteSettings(incoming()))
+          || (docId == 'logs_store' && isValidLogsStoreConfig(incoming()))
+        );
+      allow delete: if false;
+    }
+
+    // Owner-scoped crypto invoices and manual deposit requests
+    match /deposit_requests/{requestId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(requestId) && existing().ownerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidDepositRequest(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(requestId)
+        && isValidDepositRequest(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().amount == existing().amount
+        && incoming().method == existing().method
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gatewayStatus', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Admin-managed Buy Logs categories (readable by signed-in users; admin CRUD)
+    match /log_categories/{categoryId} {
+      allow get: if isAdmin() || (isSignedIn() && isValidId(categoryId));
+      allow list: if isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.name is string
+          && resource.data.name.size() >= 1
+          && resource.data.name.size() <= 60
+        );
+      allow create: if isAdmin()
+        && isValidId(categoryId)
+        && isValidLogCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(categoryId)
+        && isValidLogCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Admin-managed Buy Logs products (active items readable by signed-in users; atomic stock decrement on purchase)
+    match /log_products/{productId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(productId) && existing().active == true);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin()
+        && isValidId(productId)
+        && isValidLogProduct(incoming())
+        && incoming().soldCount == 0
+        && !('lastOrderId' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidLogProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && existing().active == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'soldCount', 'lastOrderId', 'updatedAt'])
+            && 'lastOrderId' in incoming()
+            && incoming().stock >= 0
+            && incoming().stock < existing().stock
+            && incoming().soldCount == existing().soldCount + (existing().stock - incoming().stock)
+            && !exists(/databases/$(database)/documents/log_orders/$(incoming().lastOrderId))
+            && existsAfter(/databases/$(database)/documents/log_orders/$(incoming().lastOrderId))
+            && getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastOrderId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastOrderId)).data.productId == productId
+            && getAfter(/databases/$(database)/documents/log_orders/$(incoming().lastOrderId)).data.quantity == existing().stock - incoming().stock
+          )
+        );
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Owner-scoped Buy Logs orders (atomic buyer creation tied to wallet debit & stock decrement; admin fulfillment/refunds)
+    match /log_orders/{orderId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && isValidId(orderId) && existing().ownerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidLogOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().deliveryContent == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/log_products/$(incoming().productId))
+        && get(/databases/$(database)/documents/log_products/$(incoming().productId)).data.active == true
+        && incoming().unitPrice == get(/databases/$(database)/documents/log_products/$(incoming().productId)).data.price
+        && incoming().totalAmount >= incoming().unitPrice * incoming().quantity - 0.01
+        && incoming().totalAmount <= incoming().unitPrice * incoming().quantity + 0.01
+        && get(/databases/$(database)/documents/log_products/$(incoming().productId)).data.stock >= incoming().quantity
+        && getAfter(/databases/$(database)/documents/log_products/$(incoming().productId)).data.stock
+          == get(/databases/$(database)/documents/log_products/$(incoming().productId)).data.stock - incoming().quantity
+        && getAfter(/databases/$(database)/documents/log_products/$(incoming().productId)).data.lastOrderId == orderId
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastLogOrderId == orderId
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balance >= 0;
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidLogOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerUsername == existing().ownerUsername
+        && incoming().productId == existing().productId
+        && incoming().productTitle == existing().productTitle
+        && incoming().categoryName == existing().categoryName
+        && incoming().quantity == existing().quantity
+        && incoming().unitPrice == existing().unitPrice
+        && incoming().totalAmount == existing().totalAmount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryContent', 'deliveryNote', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

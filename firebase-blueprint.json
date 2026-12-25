@@ -1,0 +1,1141 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public account profile record for a rulf.pro user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$",
+          "description": "Unique lowercase username for rulf.pro."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "username", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only PII record containing a user's recovery email address.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
+          "description": "Optional recovery email address."
+        },
+        "twoFactorEnabled": {
+          "type": "boolean",
+          "description": "Whether email two-factor authentication is enabled."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private info was last updated."
+        }
+      },
+      "required": ["ownerId", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique reservation record mapping a lowercase username to a user UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID that owns the username."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was reserved."
+        }
+      },
+      "required": ["ownerId", "createdAt"]
+    },
+    "WeeklyLeaderboardEntry": {
+      "title": "WeeklyLeaderboardEntry",
+      "description": "Public masked weekly deposit ranking entry for a Monday-to-Monday UTC window.",
+      "type": "object",
+      "properties": {
+        "weekStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC Monday start date (YYYY-MM-DD) for the leaderboard week."
+        },
+        "userDisplay": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Masked user identifier (e.g. *** or uhq***@gmail.com)."
+        },
+        "weeklyDeposits": {
+          "type": "number",
+          "description": "Total confirmed deposit amount in USD for the UTC week."
+        },
+        "isVip": {
+          "type": "boolean",
+          "description": "Whether the depositor currently holds VIP status."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this entry was last updated."
+        }
+      },
+      "required": ["weekStart", "userDisplay", "weeklyDeposits", "isVip", "updatedAt"]
+    },
+    "RedeemCode": {
+      "title": "RedeemCode",
+      "description": "Single-use promotional balance code claimable once by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "description": "Balance credit amount in USD."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was created."
+        },
+        "redeemedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who redeemed this code."
+        },
+        "redeemedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was redeemed."
+        }
+      },
+      "required": ["amount", "createdAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Unique uppercase referral code mapped to the owning user's Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID that owns the referral code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the referral code was registered."
+        }
+      },
+      "required": ["ownerId", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Attribution record linking a newly registered user to the referrer whose code they used.",
+      "type": "object",
+      "properties": {
+        "referrerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the referrer."
+        },
+        "referredId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the referred user (matches document ID)."
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$",
+          "description": "Uppercase referral code used during registration."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid"],
+          "description": "Whether the referred user has made a qualifying >= $100 deposit."
+        },
+        "depositTotal": {
+          "type": "number",
+          "description": "Cumulative confirmed deposit USD from the referred user."
+        },
+        "rewardTotal": {
+          "type": "number",
+          "description": "Cumulative referral reward USD earned by the referrer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the referral attribution was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the referral record was last updated."
+        }
+      },
+      "required": [
+        "referrerId",
+        "referredId",
+        "referralCode",
+        "status",
+        "depositTotal",
+        "rewardTotal",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User-submitted support ticket with status and optional purchase reference.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ticket creator."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Short summary of the support issue."
+        },
+        "issueType": {
+          "type": "string",
+          "enum": [
+            "Other",
+            "Dead / Invalid Card",
+            "Deposit Issue",
+            "Order / Delivery Issue",
+            "Account / Security"
+          ],
+          "description": "Selected support issue category."
+        },
+        "relatedPurchase": {
+          "type": "string",
+          "enum": ["Card Order", "Log Order", "Deposit", "None"],
+          "description": "Category of the related purchase, if any."
+        },
+        "orderRef": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional order or deposit reference label."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "description": "Current lifecycle status of the ticket."
+        },
+        "messageCount": {
+          "type": "number",
+          "description": "Number of messages in the ticket conversation."
+        },
+        "proofNames": {
+          "type": "array",
+          "description": "Filenames of attached proof images (max 3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ticket was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest activity."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ticket was closed."
+        }
+      },
+      "required": [
+        "ownerId",
+        "subject",
+        "issueType",
+        "relatedPurchase",
+        "orderRef",
+        "status",
+        "messageCount",
+        "proofNames",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportTicketMessage": {
+      "title": "SupportTicketMessage",
+      "description": "Individual message within a support ticket conversation thread.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ticket owner."
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["user", "system", "admin"],
+          "description": "Role of the message sender."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Message body text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was posted."
+        }
+      },
+      "required": ["ownerId", "senderRole", "body", "createdAt"]
+    },
+    "PartnerApplication": {
+      "title": "PartnerApplication",
+      "description": "Seller or reseller role application awaiting or having received admin review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the applicant."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["seller", "reseller"],
+          "description": "Requested partner role."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Current review status."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional application note submitted by the user."
+        },
+        "messageCount": {
+          "type": "number",
+          "description": "Count of follow-up chat messages on this application."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the application was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest activity on this application."
+        }
+      },
+      "required": [
+        "ownerId",
+        "role",
+        "status",
+        "message",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PartnerApplicationMessage": {
+      "title": "PartnerApplicationMessage",
+      "description": "Chat message between applicant and admin while an application is pending.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the applicant."
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Role of the message sender."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Message text."
+        },
+        "attachmentNames": {
+          "type": "array",
+          "description": "Optional attached image filenames (max 3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chat message was sent."
+        }
+      },
+      "required": ["ownerId", "senderRole", "body", "attachmentNames", "createdAt"]
+    },
+    "CardOrder": {
+      "title": "CardOrder",
+      "description": "Owner-scoped purchase history record containing purchased BINs, totals, and delivered card details.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the buyer."
+        },
+        "baseName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Name of the purchased base."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Number of cards purchased in this order."
+        },
+        "bins": {
+          "type": "array",
+          "description": "Purchased BIN prefixes included in this order."
+        },
+        "pricePerCard": {
+          "type": "number",
+          "description": "Unit price per card in USD."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total order cost in USD."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Pending", "Refunded"],
+          "description": "Order fulfillment status."
+        },
+        "refundPolicy": {
+          "type": "string",
+          "enum": ["Refundable", "Non-refundable"],
+          "description": "Refund eligibility policy for this base."
+        },
+        "cards": {
+          "type": "array",
+          "description": "Delivered card details associated with the order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was placed."
+        }
+      },
+      "required": [
+        "ownerId",
+        "baseName",
+        "quantity",
+        "bins",
+        "pricePerCard",
+        "totalAmount",
+        "status",
+        "refundPolicy",
+        "cards",
+        "createdAt"
+      ]
+    },
+    "RefundCheck": {
+      "title": "RefundCheck",
+      "description": "Server-recorded refund check usage entry scoped to an owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Order ID checked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the refund check ran."
+        }
+      },
+      "required": ["ownerId", "orderId", "createdAt"]
+    },
+    "AccountDeletionRequest": {
+      "title": "AccountDeletionRequest",
+      "description": "Owner-submitted permanent account deletion request awaiting admin review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the requesting user."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$",
+          "description": "Username of the requesting account."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Review status of the deletion request."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["ownerId", "username", "status", "createdAt", "updatedAt"]
+    },
+    "CardBase": {
+      "title": "CardBase",
+      "description": "Named group used to organize card inventory listings.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display name of the card base group."
+        },
+        "refundable": {
+          "type": "boolean",
+          "description": "Optional default refundability flag for the base."
+        },
+        "validRate": {
+          "type": "number",
+          "description": "Optional expected validity percentage (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the base group was created."
+        }
+      },
+      "required": ["name", "createdAt"]
+    },
+    "CardListing": {
+      "title": "CardListing",
+      "description": "Masked public catalog listing metadata for an available card in a base.",
+      "type": "object",
+      "properties": {
+        "last4": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "bin": { "type": "string", "minLength": 6, "maxLength": 8 },
+        "brand": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "maxLength": 40 },
+        "level": { "type": "string", "maxLength": 60 },
+        "issuer": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 40 },
+        "zip": { "type": "string", "maxLength": 24 },
+        "baseName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "pricePerCard": { "type": "number" },
+        "refundable": { "type": "boolean" },
+        "hasEmail": { "type": "boolean" },
+        "hasPhone": { "type": "boolean" },
+        "hasName": { "type": "boolean" },
+        "hasFullAddress": { "type": "boolean" },
+        "hasDob": { "type": "boolean" },
+        "hasSsn": { "type": "boolean" },
+        "hasIpAddress": { "type": "boolean" },
+        "hasUserAgent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["available", "sold"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "last4",
+        "bin",
+        "brand",
+        "type",
+        "level",
+        "issuer",
+        "country",
+        "city",
+        "state",
+        "zip",
+        "baseName",
+        "pricePerCard",
+        "refundable",
+        "hasEmail",
+        "hasPhone",
+        "hasName",
+        "hasFullAddress",
+        "hasDob",
+        "hasSsn",
+        "hasIpAddress",
+        "hasUserAgent",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit Firestore RBAC marker granting admin permissions to a user UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin user."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the grantor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["ownerId", "grantedBy", "createdAt"]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Persistent user wallet balance and VIP tier record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the wallet owner."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Current available USD balance."
+        },
+        "isVip": {
+          "type": "boolean",
+          "description": "Whether the user holds VIP status."
+        },
+        "lastRedeemCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]{4,32}$",
+          "description": "Optional last redeem code claimed atomically."
+        },
+        "lastLogOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional last log order ID debited atomically."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest wallet update."
+        }
+      },
+      "required": ["ownerId", "balance", "isVip", "updatedAt"]
+    },
+    "DepositRecord": {
+      "title": "DepositRecord",
+      "description": "Confirmed deposit ledger record feeding weekly leaderboard rankings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the depositor."
+        },
+        "userDisplay": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Masked leaderboard identity for this depositor."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Deposit amount in USD."
+        },
+        "weekStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC Monday weekStart string (YYYY-MM-DD)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["admin_deposit", "crypto_deposit"],
+          "description": "Origin of the confirmed deposit."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed"],
+          "description": "Confirmed deposit ledger state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the deposit was confirmed."
+        }
+      },
+      "required": [
+        "ownerId",
+        "userDisplay",
+        "amount",
+        "weekStart",
+        "source",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin-managed site banner announcement.",
+      "type": "object",
+      "properties": {
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "link": { "type": "string", "maxLength": 300 },
+        "bannerColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["message", "link", "bannerColor", "active", "createdAt", "updatedAt"]
+    },
+    "DiscountCode": {
+      "title": "DiscountCode",
+      "description": "Admin-managed checkout discount code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]{4,32}$"
+        },
+        "type": { "type": "string", "enum": ["percent", "fixed"] },
+        "value": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "type",
+        "value",
+        "minOrder",
+        "maxUses",
+        "usedCount",
+        "expiresAt",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Non-secret payment method configuration and feature visibility toggles.",
+      "type": "object",
+      "properties": {
+        "paymentMethods": { "type": "object" },
+        "featureVisibility": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentMethods", "featureVisibility", "updatedAt"]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "User deposit invoice (NOWPayments crypto) or manual transfer request (Cash App, Chime, PayPal).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": { "type": "string", "maxLength": 40 },
+        "method": {
+          "type": "string",
+          "enum": ["crypto", "cashapp", "chime", "paypal"]
+        },
+        "amount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "expired", "rejected"]
+        },
+        "noteCode": { "type": "string", "maxLength": 32 },
+        "destination": { "type": "string", "maxLength": 160 },
+        "coinSymbol": { "type": "string", "maxLength": 20 },
+        "networkLabel": { "type": "string", "maxLength": 80 },
+        "payCurrency": { "type": "string", "maxLength": 32 },
+        "payAmount": { "type": "number" },
+        "payAddress": { "type": "string", "maxLength": 200 },
+        "paymentId": { "type": "string", "maxLength": 64 },
+        "gatewayStatus": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "username",
+        "method",
+        "amount",
+        "status",
+        "noteCode",
+        "destination",
+        "coinSymbol",
+        "networkLabel",
+        "payCurrency",
+        "payAmount",
+        "payAddress",
+        "paymentId",
+        "gatewayStatus",
+        "expiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LogCategory": {
+      "title": "LogCategory",
+      "description": "Admin-managed category for organizing Buy Logs storefront items.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "LogProduct": {
+      "title": "LogProduct",
+      "description": "Admin-managed product displayed in the Buy Logs storefront (featured banner or compact tile).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cardLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "price": { "type": "number" },
+        "pricePrefix": { "type": "string", "enum": ["exact", "from"] },
+        "stock": { "type": "number" },
+        "soldCount": { "type": "number" },
+        "isHot": { "type": "boolean" },
+        "layoutStyle": { "type": "string", "enum": ["featured", "tile"] },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "labelColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "badgeText": { "type": "string", "maxLength": 32 },
+        "deliveryNote": { "type": "string", "maxLength": 500 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "lastOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "cardLabel",
+        "subtitle",
+        "description",
+        "categoryId",
+        "categoryName",
+        "price",
+        "pricePrefix",
+        "stock",
+        "soldCount",
+        "isHot",
+        "layoutStyle",
+        "accentColor",
+        "labelColor",
+        "imageUrl",
+        "badgeText",
+        "deliveryNote",
+        "sortOrder",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LogOrder": {
+      "title": "LogOrder",
+      "description": "Owner-scoped Buy Logs order record purchased atomically against wallet balance and product stock.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUsername": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Completed", "Refunded"] },
+        "deliveryContent": { "type": "string", "maxLength": 4000 },
+        "deliveryNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "ownerUsername",
+        "productId",
+        "productTitle",
+        "categoryName",
+        "quantity",
+        "unitPrice",
+        "totalAmount",
+        "status",
+        "deliveryContent",
+        "deliveryNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LogsStoreConfig": {
+      "title": "LogsStoreConfig",
+      "description": "Admin-managed Buy Logs storefront header, watermark, and floating action settings stored at site_settings/logs_store.",
+      "type": "object",
+      "properties": {
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "heroSubtitle": { "type": "string", "maxLength": 140 },
+        "watermarkPrefix": { "type": "string", "maxLength": 24 },
+        "watermarkSuffix": { "type": "string", "maxLength": 24 },
+        "hotSectionTitle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "gridSectionTitle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "telegramUrl": { "type": "string", "maxLength": 300 },
+        "showFloatingSupport": { "type": "boolean" },
+        "showBackToTop": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "heroTitle",
+        "heroSubtitle",
+        "watermarkPrefix",
+        "watermarkSuffix",
+        "hotSectionTitle",
+        "gridSectionTitle",
+        "telegramUrl",
+        "showFloatingSupport",
+        "showBackToTop",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Account profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only private account information (email PII and 2FA setting) keyed by docId 'info'."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique username reservation mapping lowercase username to Firebase Auth UID."
+    },
+    "/weekly_leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/WeeklyLeaderboardEntry" },
+      "description": "Server-managed weekly deposit leaderboard entries queried by weekStart."
+    },
+    "/redeem_codes/{code}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Single-use uppercase redeem codes claimable by exact document ID."
+    },
+    "/referral_codes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Unique uppercase referral code mapped to a user UID."
+    },
+    "/referrals/{referredId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "One-time referral attribution record keyed by the referred user's UID."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Owner-scoped support tickets."
+    },
+    "/tickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportTicketMessage" },
+      "description": "Conversation messages belonging to a support ticket."
+    },
+    "/partner_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/PartnerApplication" },
+      "description": "Owner-scoped seller and reseller applications."
+    },
+    "/partner_applications/{applicationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PartnerApplicationMessage" },
+      "description": "Chat thread messages for pending partner applications."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CardOrder" },
+      "description": "Owner-scoped card orders and delivered item details."
+    },
+    "/refund_checks/{checkId}": {
+      "schema": { "$ref": "#/entities/RefundCheck" },
+      "description": "Owner-scoped refund check usage entries."
+    },
+    "/account_deletion_requests/{userId}": {
+      "schema": { "$ref": "#/entities/AccountDeletionRequest" },
+      "description": "Owner-scoped permanent account deletion request keyed by Firebase Auth UID."
+    },
+    "/card_bases/{baseId}": {
+      "schema": { "$ref": "#/entities/CardBase" },
+      "description": "Admin-managed card base groups used to organize card inventory listings."
+    },
+    "/card_inventory/{cardId}": {
+      "schema": { "$ref": "#/entities/CardListing" },
+      "description": "Server-managed masked card listings available for purchase."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "RBAC admin marker documents keyed by Firebase Auth UID."
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Persistent user USD balance and VIP status keyed by Firebase Auth UID."
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/DepositRecord" },
+      "description": "Confirmed user deposit ledger entries used to compute automatic weekly leaderboard totals."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin-managed site banner announcements."
+    },
+    "/discount_codes/{code}": {
+      "schema": { "$ref": "#/entities/DiscountCode" },
+      "description": "Admin-managed checkout discount codes keyed by uppercase code."
+    },
+    "/site_settings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Non-secret payment method configuration and feature visibility toggles."
+    },
+    "/deposit_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/DepositRequest" },
+      "description": "Owner-scoped crypto invoices and manual deposit requests pending admin confirmation."
+    },
+    "/log_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/LogCategory" },
+      "description": "Admin-managed Buy Logs storefront categories."
+    },
+    "/log_products/{productId}": {
+      "schema": { "$ref": "#/entities/LogProduct" },
+      "description": "Admin-managed Buy Logs products readable by members when active."
+    },
+    "/log_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/LogOrder" },
+      "description": "Owner-scoped Buy Logs orders created atomically during purchase and fulfilled/refunded by admins."
+    }
+  }
+}
