@@ -576,5 +576,25 @@ app.use(express.json({ limit: '512kb' }));
 app.use('/api', apiRouter);
 app.use(apiRouter);
 
+app.use(
+  (
+    err: unknown,
+    _req: Request,
+    res: Response,
+    _next: express.NextFunction
+  ) => {
+    console.error('Unhandled API error:', err);
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const message =
+      status < 500 && err instanceof Error
+        ? err.message
+        : 'Internal server error. Please check server logs.';
+    res.status(status).json({ error: message });
+  }
+);
+
 export default app;
 export { app, apiRouter };

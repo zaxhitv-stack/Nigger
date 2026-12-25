@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+
+const { Pool } = pg;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -281,7 +283,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_log_orders_owner ON log_orders (owner_id, created_at DESC)`,
 ];
 
-let pool: Pool | null = null;
+let pool: pg.Pool | null = null;
 let poolUrl: string | null = null;
 let schemaReadyPromise: Promise<void> | null = null;
 
@@ -310,7 +312,7 @@ function shouldUseSsl(connectionString: string): boolean {
   }
 }
 
-export function getPool(): Pool {
+export function getPool(): pg.Pool {
   const url = getDatabaseUrl();
   if (!isDatabaseConfigured()) {
     const err = new Error(
@@ -327,13 +329,25 @@ export function getPool(): Pool {
     }
     poolUrl = url;
     schemaReadyPromise = null;
-    pool = new Pool({
-      connectionString: url,
-      ssl: shouldUseSsl(url) ? { rejectUnauthorized: false } : undefined,
-      max: Number(process.env.DATABASE_POOL_MAX) || 10,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 10_000,
-    });
+    try {
+      pool = new Pool({
+        connectionString: url,
+        ssl: shouldUseSsl(url) ? { rejectUnauthorized: false } : undefined,
+        max: Number(process.env.DATABASE_POOL_MAX) || 10,
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 10_000,
+      });
+    } catch (err) {
+      pool = null;
+      poolUrl = null;
+      console.error('Invalid DATABASE_URL configuration:', err);
+      const cfgErr = new Error(
+        'DATABASE_URL format is invalid. Check your Supabase connection string (URL-encode special characters in the password).'
+      ) as Error & { code?: string; status?: number };
+      cfgErr.code = 'DB_CONFIG_INVALID';
+      cfgErr.status = 503;
+      throw cfgErr;
+    }
     pool.on('error', (err) => {
       console.error('Unexpected PostgreSQL pool error:', err.message);
     });
@@ -351,6 +365,14 @@ export async function ensureSchema(): Promise<void> {
     const activePool = getPool();
     const client = await activePool.connect();
     try {
+      // Fast path: if schema already exists (e.g. applied via supabase/schema.sql), skip DDL
+      try {
+        await client.query(`SELECT 1 FROM users LIMIT 1`);
+        await client.query(`SELECT 1 FROM log_orders LIMIT 1`);
+        return;
+      } catch {
+        // One or more tables missing; run idempotent creation statements below
+      }
       for (const stmt of SCHEMA_STATEMENTS) {
         await client.query(stmt);
       }
